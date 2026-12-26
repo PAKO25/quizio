@@ -145,7 +145,7 @@ test("B2 – BFF: administratorske operacije navadnega uporabnika", async ({ bro
 });
 
 test("B2 – Go API: podpisane zahteve z X-User-IsAdmin=false", async () => {
-  const secret = parseEnv(readFileSync(resolve(__dirname, "../../../backend/.env"), "utf8")).HMAC_SECRET!.trim();
+  const secret = parseEnv(readFileSync(resolve(__dirname, "../../../../backend/.env"), "utf8")).HMAC_SECRET!.trim();
   const agent = new Agent({ rejectUnauthorized: false });
   const before = await snapshot();
   let go = 0, total = 0;

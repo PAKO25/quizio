@@ -85,8 +85,18 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # The B3 test lives in the exercise folder; it needs to be inside the module to compile.
+      - name: Include naloga 8 B3 integrity test
+        run: |
+          mkdir -p private/tests/naloga8
+          cp ../ZK_NALOGE/ZK_naloga8/patrik/koda_in_dokazi/integrity_b3_test.go private/tests/naloga8/
+
       - name: Unit tests with coverage
         run: go test -v -coverpkg=./... -coverprofile=coverage.out ./...
+
+      - name: Unit tests from naloga 2 (Ismar)
+        working-directory: ./ZK_NALOGE/ZK-naloga2/ismar
+        run: go test -mod=mod -v ./...
 
       - name: Coverage summary
         if: always()
@@ -102,6 +112,374 @@ jobs:
         with:
           name: backend-coverage
           path: backend/coverage.out
+          if-no-files-found: ignore
+
+  # E2E and load jobs need a real Firebase project; each runs only if its secrets exist.
+  secrets-check:
+    name: Which E2E suites can run
+    runs-on: ubuntu-latest
+    outputs:
+      patrik: ${{ steps.check.outputs.patrik }}
+      omar: ${{ steps.check.outputs.omar }}
+      ismar: ${{ steps.check.outputs.ismar }}
+    steps:
+      - id: check
+        env:
+          FIREBASE: ${{ secrets.FIREBASE_PRIVATE_KEY != '' && secrets.NEXT_PUBLIC_FIREBASE_API_KEY != '' }}
+          PATRIK: ${{ secrets.TEST_PASSWORD != '' }}
+          OMAR: ${{ secrets.OMAR_ADMIN_PASSWORD != '' && secrets.OMAR_USER_A_PASSWORD != '' && secrets.OMAR_USER_B_PASSWORD != '' }}
+          ISMAR: ${{ secrets.ISMAR_ADMIN_PASSWORD != '' && secrets.ISMAR_USER_PASSWORD != '' }}
+        run: |
+          for name in PATRIK OMAR ISMAR; do
+            if [ "$FIREBASE" = true ] && [ "${!name}" = true ]; then
+              echo "${name,,}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::${name,,} E2E suite skipped: repository secrets are missing"
+            fi
+          done
+
+  e2e-patrik:
+    name: "E2E: shared suite + naloga 8 (Patrik)"
+    needs: [secrets-check, frontend, backend]
+    # frontend/backend are skipped on non-main pushes, so do not require them to have run
+    if: ${{ !failure() && !cancelled() && needs.secrets-check.outputs.patrik == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+      FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Create env files
+        run: bash .github/scripts/ci-env.sh
+
+      - name: Install test dependencies
+        working-directory: testing/functional_testing
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Start the application
+        run: |
+          docker compose up -d --build --wait
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:3000/login
+
+      - name: Functional tests (naloga 5)
+        if: ${{ !cancelled() }}
+        working-directory: testing/functional_testing
+        run: npx playwright test 
+
+      - name: Naloga 8 measurements A and B
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ github.workspace }}/testing/functional_testing/node_modules
+        working-directory: testing/functional_testing
+        run: npx playwright test --config ../../ZK_NALOGE/ZK_naloga8/patrik/koda_in_dokazi/playwright.config.ts
+
+      - name: Save application logs
+        if: always()
+        run: docker compose logs > docker.log 2>&1 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-patrik
+          path: |
+            docker.log
+            testing/functional_testing/playwright-report/
+            testing/functional_testing/test-results/
+            ZK_NALOGE/ZK_naloga8/patrik/koda_in_dokazi/dokazila/
+          if-no-files-found: ignore
+
+  e2e-omar:
+    name: "E2E: naloga 5, 6 and 8 (Omar)"
+    needs: [secrets-check, frontend, backend]
+    # frontend/backend are skipped on non-main pushes, so do not require them to have run
+    if: ${{ !failure() && !cancelled() && needs.secrets-check.outputs.omar == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+      FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ADMIN_PASSWORD: ${{ secrets.OMAR_ADMIN_PASSWORD }}
+      USER_A_PASSWORD: ${{ secrets.OMAR_USER_A_PASSWORD }}
+      USER_B_PASSWORD: ${{ secrets.OMAR_USER_B_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Create env files
+        run: bash .github/scripts/ci-env.sh
+
+      - name: Install test dependencies
+        working-directory: testing/functional_testing
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox
+
+      - name: Start the application
+        run: |
+          docker compose up -d --build --wait
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:3000/login
+
+      - name: Prepare test accounts
+        run: |
+          (cd next && npm ci --ignore-scripts)
+          printf 'ADMIN_PASSWORD=%s\nUSER_A_PASSWORD=%s\nUSER_B_PASSWORD=%s\n' \
+            "$ADMIN_PASSWORD" "$USER_A_PASSWORD" "$USER_B_PASSWORD" > testing/functional_testing/omar/.env
+          node testing/functional_testing/omar/prepare-accounts.mjs
+
+      - name: Scenarios (naloga 5)
+        if: ${{ !cancelled() }}
+        working-directory: testing/functional_testing
+        run: npx playwright test --config omar/playwright.config.ts
+
+      - name: Additional tests (naloga 6)
+        if: ${{ !cancelled() }}
+        working-directory: testing/functional_testing
+        run: npx playwright test --config ../../ZK_NALOGE/ZK_naloga6/omar/testi/playwright.config.ts
+
+      - name: M05 answer restore (naloga 8)
+        if: ${{ !cancelled() }}
+        working-directory: testing/functional_testing
+        run: npx playwright test --config ../../ZK_NALOGE/ZK_naloga8/omar/playwright.config.ts M05.spec.ts
+
+      - name: M07 category list capacity (naloga 8, manual runs only)
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        run: |
+          (cd ZK_NALOGE/ZK_naloga4/omar && npm ci)
+          cd testing/functional_testing
+          npx playwright test --config ../../ZK_NALOGE/ZK_naloga8/omar/playwright.config.ts M07.spec.ts
+
+      - name: Save application logs
+        if: always()
+        run: docker compose logs > docker.log 2>&1 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-omar
+          path: |
+            docker.log
+            testing/functional_testing/omar/playwright-report/
+            testing/functional_testing/omar/test-results/
+            ZK_NALOGE/ZK_naloga6/omar/dokazila/
+            ZK_NALOGE/ZK_naloga8/omar/dokazila/
+          if-no-files-found: ignore
+
+  e2e-ismar:
+    name: "E2E: naloga 5, 6 and 8 (Ismar)"
+    needs: [secrets-check, frontend, backend]
+    # frontend/backend are skipped on non-main pushes, so do not require them to have run
+    if: ${{ !failure() && !cancelled() && needs.secrets-check.outputs.ismar == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+      FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ADMIN_EMAIL: ismar.n5.admin@example.com
+      USER_EMAIL: ismar.n5.user@example.com
+      ADMIN_PASSWORD: ${{ secrets.ISMAR_ADMIN_PASSWORD }}
+      USER_PASSWORD: ${{ secrets.ISMAR_USER_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Create env files
+        run: bash .github/scripts/ci-env.sh
+
+      - name: Install test dependencies
+        working-directory: testing/functional_testing
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+
+      - uses: grafana/setup-k6-action@v1
+
+      # Ismar's suite refuses to run unless it sees its own database and ports.
+      - name: Start database, backend (18081) and frontend (3001)
+        run: |
+          sed -i 's/^DB_NAME=.*/DB_NAME=quizio_ismar_e2e/; s/^SERVER_PORT=.*/SERVER_PORT=18081/' backend/.env
+          echo 'GO_BACKEND_URL=http://localhost:18081' >> next/.env.local
+          docker compose up -d --wait postgres
+          docker compose exec -T postgres createdb -U postgres quizio_ismar_e2e
+          (cd backend && go build -o /tmp/quizio-server ./cmd/server && /tmp/quizio-server migrate && (nohup /tmp/quizio-server > ../backend.log 2>&1 &))
+          (cd next && npm ci && npm run build && nohup npm run start -- --port 3001 > ../next.log 2>&1 &)
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:3001/login
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d quizio_ismar_e2e -c \
+            "INSERT INTO quizio.\"User\" (email, is_admin, displayName, language, theme) VALUES
+             ('$ADMIN_EMAIL', true, 'Ismar N5 Admin', 0, 0), ('$USER_EMAIL', false, 'Ismar N5 User', 0, 0)"
+          printf 'ADMIN_EMAIL=%s\nADMIN_PASSWORD=%s\nUSER_EMAIL=%s\nUSER_PASSWORD=%s\n' \
+            "$ADMIN_EMAIL" "$ADMIN_PASSWORD" "$USER_EMAIL" "$USER_PASSWORD" > testing/functional_testing/ismar/.env
+
+      - name: Scenarios (naloga 5)
+        if: ${{ !cancelled() }}
+        working-directory: testing/functional_testing
+        run: npx playwright test --config ismar/playwright.config.ts
+
+      - name: Error reproduction tests (naloga 6)
+        if: ${{ !cancelled() }}
+        working-directory: testing/functional_testing
+        run: npx playwright test --config ismar/errors.config.ts
+
+      - name: Quality measurements (naloga 8)
+        if: ${{ !cancelled() }}
+        env:
+          N8_OUTPUT: runs/ci
+        run: node ZK_NALOGE/ZK_naloga8/ismar/skripte/run.mjs FC-1 FC-2 AU-1 IN-1 CA-1 TB-1
+
+      - name: Save application logs
+        if: always()
+        run: docker compose logs > docker.log 2>&1 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ismar
+          path: |
+            docker.log
+            backend.log
+            next.log
+            testing/functional_testing/ismar/playwright-report/
+            testing/functional_testing/ismar/test-results/
+            ZK_NALOGE/ZK_naloga6/ismar/dokazila/
+            ZK_NALOGE/ZK_naloga8/ismar/dokazila/runs/
+          if-no-files-found: ignore
+
+  load-tests:
+    name: Load tests (naloga 4, manual)
+    needs: [secrets-check, frontend, backend]
+    # frontend/backend are skipped on non-main pushes, so do not require them to have run
+    if: ${{ !failure() && !cancelled() && needs.secrets-check.outputs.patrik == 'true' && github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+      FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Create env files
+        run: bash .github/scripts/ci-env.sh
+
+      - name: Install test dependencies
+        working-directory: testing/functional_testing
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Start the application
+        run: |
+          docker compose up -d --build --wait
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:3000/login
+
+      - name: Quiz listing load test (system testing)
+        working-directory: testing/system_testing
+        run: |
+          npm ci
+          npm run test:load
+
+      # The naloga 4 scripts expect the session cookie of a signed-in user.
+      - name: Sign in for the naloga 4 load tests
+        if: ${{ !cancelled() }}
+        run: |
+          (cd testing/system_testing && npm run seed)
+          TOKEN=$(curl -fsS "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$NEXT_PUBLIC_FIREBASE_API_KEY" \
+            -H 'Content-Type: application/json' \
+            -d "{\"email\":\"functional_tests@nipravimail.com\",\"password\":\"$TEST_PASSWORD\",\"returnSecureToken\":true}" | jq -er .idToken)
+          curl -fsS -c cookies.txt -o /dev/null http://localhost:3000/api/session \
+            -H 'Content-Type: application/json' -d "{\"idToken\":\"$TOKEN\"}"
+          SESSION=$(awk '$6 == "session" { print $7 }' cookies.txt)
+          rm cookies.txt
+          test -n "$SESSION"
+          echo "::add-mask::$SESSION"
+          echo "QUIZIO_SESSION=$SESSION" >> "$GITHUB_ENV"
+
+      - name: Spike test (Ismar)
+        if: ${{ !cancelled() }}
+        run: k6 run --include-system-env-vars ZK_NALOGE/ZK_naloga4/ismar/load_test.js
+
+      - name: Soak test (Omar)
+        if: ${{ !cancelled() }}
+        run: |
+          cd ZK_NALOGE/ZK_naloga4/omar
+          npm ci
+          npm run test:soak
+
+      - name: Save application logs
+        if: always()
+        run: docker compose logs > docker.log 2>&1 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-tests
+          path: |
+            docker.log
+            ZK_NALOGE/ZK_naloga4/omar/dokazila/
           if-no-files-found: ignore
 
   sonarqube:

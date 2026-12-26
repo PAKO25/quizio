@@ -1,12 +1,12 @@
 // B3 – nepristne zahteve na živ lokalni Go API (https://localhost:8080, docker compose).
-// Zagon iz korena: node ZK_NALOGE/ZK_naloga8/patrik/meritev-b3-api.mjs
+// Zagon iz korena: node ZK_NALOGE/ZK_naloga8/patrik/koda_in_dokazi/meritev-b3-api.mjs
 // Vse zahteve so bralne ali ciljajo neobstoječ kviz (id 999999), zato ne spremenijo podatkov.
 import { createHmac } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { Agent, request } from "node:https";
 
-const root = new URL("../../../", import.meta.url);
+const root = new URL("../../../../", import.meta.url);
 const secret = parseEnv(readFileSync(new URL("backend/.env", root), "utf8")).HMAC_SECRET.trim();
 const agent = new Agent({ rejectUnauthorized: false }); // samopodpisano lokalno potrdilo
 const API = "https://localhost:8080";
@@ -78,4 +78,4 @@ const spoofXff = await send({ path: "/api/quizzes?scope=not_published", headers:
 log(`DODATNO brez podpisa, brez X-Real-IP          -> ${noSig.status}`);
 log(`DODATNO brez podpisa, X-Real-IP: 127.0.0.1     -> ${spoofReal.status} ${spoofReal.body.replace(/\s+/g, " ")}`);
 log(`DODATNO brez podpisa, X-Forwarded-For: 127.0.0.1 -> ${spoofXff.status} ${spoofXff.body.replace(/\s+/g, " ")}`);
-writeFileSync(new URL("ZK_NALOGE/ZK_naloga8/patrik/dokazila/B3-zivi-api.txt", root), lines.join("\n") + "\n");
+writeFileSync(new URL("ZK_NALOGE/ZK_naloga8/patrik/koda_in_dokazi/dokazila/B3-zivi-api.txt", root), lines.join("\n") + "\n");

@@ -10,11 +10,7 @@ import (
 // Izbira: SortLeaderboardEntries vsebuje netrivialno večkriterijsko logiko.
 // Pričakovano vedenje: točke so urejene padajoče, pri izenačenju zmaga
 // krajši čas, manjkajoč čas pa je najslabši tie-breaker.
-// Trenutno testira SortLeaderboardEntriesFaulty, zato mora test zaradi
-// namernih napak odpovedati. Za testiranje pravilne različice zamenjaj vsako
-// točno ime SortLeaderboardEntriesFaulty z imenom SortLeaderboardEntries;
-// takrat morajo testi uspeti.
-func TestSortLeaderboardEntriesFaulty_OrdersByPointsThenTime(t *testing.T) {
+func TestSortLeaderboardEntries_OrdersByPointsThenTime(t *testing.T) {
 	entries := []shared.LeaderboardEntryDTO{
 		{UserID: 1, AchievedPoints: 8, TimeTakenSeconds: leaderboardInt32PtrQuality(90)},
 		{UserID: 2, AchievedPoints: 10, TimeTakenSeconds: leaderboardInt32PtrQuality(120)},
@@ -23,7 +19,7 @@ func TestSortLeaderboardEntriesFaulty_OrdersByPointsThenTime(t *testing.T) {
 		{UserID: 5, AchievedPoints: 8, TimeTakenSeconds: nil},
 	}
 
-	shared.SortLeaderboardEntriesFaulty(entries)
+	shared.SortLeaderboardEntries(entries)
 	got := make([]int32, 0, len(entries))
 	for _, entry := range entries {
 		got = append(got, entry.UserID)
@@ -34,14 +30,14 @@ func TestSortLeaderboardEntriesFaulty_OrdersByPointsThenTime(t *testing.T) {
 	}
 }
 
-func TestSortLeaderboardEntriesFaulty_HandlesEmptyAndSingleEntry(t *testing.T) {
+func TestSortLeaderboardEntries_HandlesEmptyAndSingleEntry(t *testing.T) {
 	t.Run("empty list", func(t *testing.T) {
 		var entries []shared.LeaderboardEntryDTO
-		shared.SortLeaderboardEntriesFaulty(entries)
+		shared.SortLeaderboardEntries(entries)
 	})
 	t.Run("single entry", func(t *testing.T) {
 		entries := []shared.LeaderboardEntryDTO{{UserID: 7, AchievedPoints: 2}}
-		shared.SortLeaderboardEntriesFaulty(entries)
+		shared.SortLeaderboardEntries(entries)
 		if entries[0].UserID != 7 {
 			t.Fatalf("single entry user id = %d, want 7", entries[0].UserID)
 		}

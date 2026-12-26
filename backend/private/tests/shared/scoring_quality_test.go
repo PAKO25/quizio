@@ -10,10 +10,7 @@ import (
 // Pričakovano vedenje: upošteva se le pravilen odgovor, ki pripada isti
 // nalogi; največje možno število točk vključuje tudi neodgovorjene naloge.
 // Funkcija nima zunanjih odvisnosti, zato mocki niso potrebni.
-// Trenutno testira ScoreAttemptFaulty, zato mora test zaradi namernih napak
-// odpovedati. Za testiranje pravilne različice zamenjaj točno ime
-// ScoreAttemptFaulty z imenom ScoreAttempt; takrat mora test uspeti.
-func TestScoreAttemptFaulty_ComputesAchievedAndMaximumPoints(t *testing.T) {
+func TestScoreAttempt_ComputesAchievedAndMaximumPoints(t *testing.T) {
 	questions := []shared.QuestionDTO{
 		{ID: 1, Value: 2.5, Answers: []shared.AnswerDTO{
 			{ID: 10, IsCorrect: true}, {ID: 11, IsCorrect: false},
@@ -38,9 +35,9 @@ func TestScoreAttemptFaulty_ComputesAchievedAndMaximumPoints(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotAchieved, gotMaximum := shared.ScoreAttemptFaulty(questionsForCase(tt.name, questions), tt.responses)
+			gotAchieved, gotMaximum := shared.ScoreAttempt(questionsForCase(tt.name, questions), tt.responses)
 			if gotAchieved != tt.wantAchieved || gotMaximum != tt.wantMaximum {
-				t.Fatalf("ScoreAttemptFaulty() = (%v, %v), want (%v, %v)", gotAchieved, gotMaximum, tt.wantAchieved, tt.wantMaximum)
+				t.Fatalf("ScoreAttempt() = (%v, %v), want (%v, %v)", gotAchieved, gotMaximum, tt.wantAchieved, tt.wantMaximum)
 			}
 		})
 	}

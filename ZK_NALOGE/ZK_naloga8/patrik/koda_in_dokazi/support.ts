@@ -22,7 +22,7 @@ export async function sql<T = Record<string, unknown>>(text: string, params: unk
 }
 
 export async function resetDatabase() {
-  const root = resolve(__dirname, "../../..");
+  const root = resolve(__dirname, "../../../..");
   await sql(await readFile(resolve(root, "testing/purge.sql"), "utf8"));
   await sql(await readFile(resolve(root, "testing/functional_testing/seed/seed.sql"), "utf8"));
 }

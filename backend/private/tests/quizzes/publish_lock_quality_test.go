@@ -12,11 +12,7 @@ import (
 // Izbira: IsQuizPublishLocked vsebuje časovno pogojno logiko za objavljanje.
 // Pričakovano vedenje: arhiviran kviz je vedno zaklenjen, prihodnja objava je
 // odklenjena, objava ob točnem času ali v preteklosti pa je zaklenjena.
-// Trenutno testira IsQuizPublishLockedFaulty, zato mora test zaradi namernih
-// napak odpovedati. Za testiranje pravilne različice zamenjaj točno ime
-// IsQuizPublishLockedFaulty z imenom IsQuizPublishLocked; takrat mora test
-// uspeti.
-func TestIsQuizPublishLockedFaulty_AppliesArchiveAndTimeRules(t *testing.T) {
+func TestIsQuizPublishLocked_AppliesArchiveAndTimeRules(t *testing.T) {
 	now := time.Date(2026, 6, 6, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name  string
@@ -33,8 +29,8 @@ func TestIsQuizPublishLockedFaulty_AppliesArchiveAndTimeRules(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := quizzes.IsQuizPublishLockedFaulty(tt.state, now); got != tt.want {
-				t.Fatalf("IsQuizPublishLockedFaulty() = %v, want %v", got, tt.want)
+			if got := quizzes.IsQuizPublishLocked(tt.state, now); got != tt.want {
+				t.Fatalf("IsQuizPublishLocked() = %v, want %v", got, tt.want)
 			}
 		})
 	}

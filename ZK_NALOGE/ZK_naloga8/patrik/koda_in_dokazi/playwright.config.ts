@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 // Skupni testing/.env: TEST_EMAIL, TEST_PASSWORD, DATABASE_URL, BASE_URL.
-process.loadEnvFile(resolve(__dirname, "../../../testing/.env"));
+process.loadEnvFile(resolve(__dirname, "../../../../testing/.env"));
 
 export default defineConfig({
   testDir: ".",
